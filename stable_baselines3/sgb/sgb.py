@@ -273,7 +273,7 @@ class GDB(OnPolicyAlgorithm):
         total_timesteps: int,
         callback: MaybeCallback = None,
         log_interval: int = 1,
-        tb_log_name: str = "PPO",
+        tb_log_name: str = "GDB",
         reset_num_timesteps: bool = True,
         progress_bar: bool = False,
     ) -> SelfGDB:
