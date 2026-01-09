@@ -103,7 +103,7 @@ class TradingEnv(gym.Env):
         self.portfolio_value += pnl
         self.position_size = target_position
 
-        reward = np.log((1 + pnl_ratio).clip(min=1e-12)) * 60 * 24 * 365
+        reward = np.log(1 + pnl_ratio.clip(min=1e-12)) * 100
 
         self.rewards.append(reward)
 
