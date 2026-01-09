@@ -310,7 +310,6 @@ if __name__ == "__main__":
     env, val_env = create_envs(num_envs=num_envs, prices=prices, val_prices=val_prices, max_episode_steps=4096)
 
 
-
     surrogate_env = TradingDynamics(env=make_custom_env(0, num_envs=1, prices=prices, max_episode_steps=4096)(), device="cpu")
     net_arch = dict(pi=[256, 256], qf=[256, 256])
 
@@ -323,43 +322,43 @@ if __name__ == "__main__":
 
     # SAC
     
-    sac_model = SAC(
-        "MultiInputPolicy",
-        env,
-        verbose=1,
-        tensorboard_log="./logs/traiding_surrogate/",
-        learning_rate=1e-4,
-        buffer_size=100_000,
-        batch_size=256,
-        policy_kwargs=policy_kwargs,
-        device="cpu",
-    )
-    sac_model.learn(total_timesteps=total_timesteps, callback=EnvInfoCallback())
-    sac_reward, _ = evaluate_policy(sac_model, env, n_eval_episodes=10)
-    print(f"SAC Mean Reward: {sac_reward:.2f}")
-    env.close()
-    env, val_env = create_envs(num_envs=num_envs, prices=prices, val_prices=val_prices, max_episode_steps=4096)
+    # sac_model = SAC(
+    #     "MultiInputPolicy",
+    #     env,
+    #     verbose=1,
+    #     tensorboard_log="./logs/traiding_surrogate/",
+    #     learning_rate=1e-4,
+    #     buffer_size=100_000,
+    #     batch_size=256,
+    #     policy_kwargs=policy_kwargs,
+    #     device="cpu",
+    # )
+    # sac_model.learn(total_timesteps=total_timesteps, callback=EnvInfoCallback())
+    # sac_reward, _ = evaluate_policy(sac_model, env, n_eval_episodes=10)
+    # print(f"SAC Mean Reward: {sac_reward:.2f}")
+    # env.close()
+    # env, val_env = create_envs(num_envs=num_envs, prices=prices, val_prices=val_prices, max_episode_steps=4096)
     
     # TD3
     from stable_baselines3 import TD3
     
-    td3_model = TD3(
-        "MultiInputPolicy",
-        env,
-        verbose=1,
-        tensorboard_log="./logs/traiding_surrogate/",
-        learning_rate=3e-4,
-        buffer_size=100_000,
-        batch_size=2048,
-        policy_kwargs=policy_kwargs,
-        device="mps",
-    )
-    td3_model.learn(total_timesteps=total_timesteps, callback=EnvInfoCallback())
-    td3_reward, _ = evaluate_policy(td3_model, env, n_eval_episodes=10)
-    env.close()
+    # td3_model = TD3(
+    #     "MultiInputPolicy",
+    #     env,
+    #     verbose=1,
+    #     tensorboard_log="./logs/traiding_surrogate/",
+    #     learning_rate=3e-4,
+    #     buffer_size=100_000,
+    #     batch_size=2048,
+    #     policy_kwargs=policy_kwargs,
+    #     device="mps",
+    # )
+    # td3_model.learn(total_timesteps=total_timesteps, callback=EnvInfoCallback())
+    # td3_reward, _ = evaluate_policy(td3_model, env, n_eval_episodes=10)
+    # env.close()
     
-    print(f"TD3 Mean Reward: {td3_reward:.2f}")
-    env, val_env = create_envs(num_envs=num_envs, prices=prices, val_prices=val_prices, max_episode_steps=4096)
+    # print(f"TD3 Mean Reward: {td3_reward:.2f}")
+    # env, val_env = create_envs(num_envs=num_envs, prices=prices, val_prices=val_prices, max_episode_steps=4096)
     
     # PPO
     from stable_baselines3 import PPO   
@@ -370,7 +369,7 @@ if __name__ == "__main__":
         tensorboard_log="./logs/traiding_surrogate/",
         learning_rate=1e-4,
         n_steps=2048,
-        batch_size=1024,
+        batch_size=256,
         policy_kwargs=policy_kwargs,
         device="mps",
     )
