@@ -95,15 +95,17 @@ class TradingEnv(gym.Env):
 
         if position_change > 0.01:
             self.episode_trades += 1
+            
+        self.position_size = target_position
 
         price_return = (next_price - current_price) / current_price
         pnl_ratio = self.position_size * price_return - cost
         pnl = pnl_ratio * self.portfolio_value
 
         self.portfolio_value += pnl
-        self.position_size = target_position
 
-        reward = np.log(1 + pnl_ratio.clip(min=1e-12)) * 100
+
+        reward = np.log((1 + pnl_ratio).clip(min=1e-12))
 
         self.rewards.append(reward)
 
@@ -260,7 +262,7 @@ class EnvInfoCallback(BaseCallback):
             self.logger.record(f"env_info/ep_reward_mean", info.get("ep_reward_mean", 0))
         return True
 
-def make_custom_env(rank, num_envs: int, max_episode_steps: int = 4096):
+def make_custom_env(rank, num_envs: int, prices, max_episode_steps: int = 4096):
     def _init():
         
         len_prices = len(prices) - 60
@@ -278,6 +280,21 @@ def make_custom_env(rank, num_envs: int, max_episode_steps: int = 4096):
         return env
     return _init
 
+def create_envs(num_envs: int, prices, val_prices, max_episode_steps: int = 4096):
+    env = SubprocVecEnv([make_custom_env(i, num_envs=num_envs, prices=prices, max_episode_steps=max_episode_steps) for i in range(num_envs)])
+    
+    val_env = Monitor(gym.wrappers.TimeLimit(TradingEnv(    
+        price_data=val_prices,
+        lookback=60,
+        initial_balance=10000.0,
+        transaction_cost=0.0001,
+        max_position=1.0,
+        action_smoothing_coef=0.9,
+    ), max_episode_steps=4096))
+    val_env.reset(seed=42)
+    
+    return env, val_env
+
 if __name__ == "__main__":
     from stable_baselines3.common.vec_env import SubprocVecEnv
     total_timesteps = 500_000
@@ -290,22 +307,11 @@ if __name__ == "__main__":
     val_prices = np.exp(val_prices.select("close").to_numpy().flatten())
     
     
-
-    env = SubprocVecEnv([make_custom_env(i, num_envs=num_envs) for i in range(num_envs)])
-    
-    val_env = Monitor(gym.wrappers.TimeLimit(TradingEnv(    
-        price_data=val_prices,
-        lookback=60,
-        initial_balance=10000.0,
-        transaction_cost=0.0001,
-        max_position=1.0,
-        action_smoothing_coef=0.9,
-    ), max_episode_steps=4096))
-    val_env.reset(seed=42)
+    env, val_env = create_envs(num_envs=num_envs, prices=prices, val_prices=val_prices, max_episode_steps=4096)
 
 
-    surrogate_env = TradingDynamics(env=make_custom_env(0, num_envs=1, max_episode_steps=4096)(), device="cpu")
 
+    surrogate_env = TradingDynamics(env=make_custom_env(0, num_envs=1, prices=prices, max_episode_steps=4096)(), device="cpu")
     net_arch = dict(pi=[256, 256], qf=[256, 256])
 
     policy_kwargs = dict(
@@ -316,40 +322,44 @@ if __name__ == "__main__":
     )
 
     # SAC
-    # sac_model = SAC(
-    #     "MultiInputPolicy",
-    #     env,
-    #     verbose=1,
-    #     tensorboard_log="./logs/traiding_surrogate/",
-    #     learning_rate=1e-4,
-    #     buffer_size=100_000,
-    #     batch_size=256,
-    #     policy_kwargs=policy_kwargs,
-    #     device="cpu",
-    # )
-    # sac_model.learn(total_timesteps=total_timesteps, callback=EnvInfoCallback())
-    # sac_reward, _ = evaluate_policy(sac_model, env, n_eval_episodes=10)
-    # print(f"SAC Mean Reward: {sac_reward:.2f}")
-    # env.close()
+    
+    sac_model = SAC(
+        "MultiInputPolicy",
+        env,
+        verbose=1,
+        tensorboard_log="./logs/traiding_surrogate/",
+        learning_rate=1e-4,
+        buffer_size=100_000,
+        batch_size=256,
+        policy_kwargs=policy_kwargs,
+        device="cpu",
+    )
+    sac_model.learn(total_timesteps=total_timesteps, callback=EnvInfoCallback())
+    sac_reward, _ = evaluate_policy(sac_model, env, n_eval_episodes=10)
+    print(f"SAC Mean Reward: {sac_reward:.2f}")
+    env.close()
+    env, val_env = create_envs(num_envs=num_envs, prices=prices, val_prices=val_prices, max_episode_steps=4096)
     
     # TD3
     from stable_baselines3 import TD3
     
-    # td3_model = TD3(
-    #     "MultiInputPolicy",
-    #     env,
-    #     verbose=1,
-    #     tensorboard_log="./logs/traiding_surrogate/",
-    #     learning_rate=1e-4,
-    #     buffer_size=100_000,
-    #     batch_size=256,
-    #     policy_kwargs=policy_kwargs,
-    #     device="cpu",
-    # )
-    # td3_model.learn(total_timesteps=total_timesteps, callback=EnvInfoCallback())
-    # td3_reward, _ = evaluate_policy(td3_model, env, n_eval_episodes=10)
-    # env.close()
-    # print(f"TD3 Mean Reward: {td3_reward:.2f}")
+    td3_model = TD3(
+        "MultiInputPolicy",
+        env,
+        verbose=1,
+        tensorboard_log="./logs/traiding_surrogate/",
+        learning_rate=3e-4,
+        buffer_size=100_000,
+        batch_size=2048,
+        policy_kwargs=policy_kwargs,
+        device="mps",
+    )
+    td3_model.learn(total_timesteps=total_timesteps, callback=EnvInfoCallback())
+    td3_reward, _ = evaluate_policy(td3_model, env, n_eval_episodes=10)
+    env.close()
+    
+    print(f"TD3 Mean Reward: {td3_reward:.2f}")
+    env, val_env = create_envs(num_envs=num_envs, prices=prices, val_prices=val_prices, max_episode_steps=4096)
     
     # PPO
     from stable_baselines3 import PPO   
@@ -368,6 +378,8 @@ if __name__ == "__main__":
     ppo_reward, _ = evaluate_policy(ppo_model, val_env, n_eval_episodes=10)
     print(f"PPO Mean Reward: {ppo_reward:.2f}")
     env.close()
+    val_env.close()
+    env, val_env = create_envs(num_envs=num_envs, prices=prices, val_prices=val_prices, max_episode_steps=4096)
     
 
     # # GDB
